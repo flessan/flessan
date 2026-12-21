@@ -2,9 +2,7 @@ name: Monitor Status Lichess
 
 on:
   schedule:
-    # Berjalan otomatis setiap 1 jam sekali
     - cron: '0 * * * *'
-  # Memungkinkan kamu menjalankannya secara manual kapan saja dari tab Actions
   workflow_dispatch:
 
 jobs:
@@ -25,15 +23,19 @@ jobs:
             exit 0
           fi
 
-          # Cek apakah properti "tosViolation":true masih ada di JSON
-          if echo "$BODY" | grep -q '"tosViolation":true'; then
+          # Menggunakan jq untuk mengecek nilai tosViolation secara akurat
+          IS_VIOLATION=$(echo "$BODY" | jq -r '.tosViolation // false')
+
+          if [ "$IS_VIOLATION" = "true" ]; then
             echo "Status $USERNAME: Masih terkena sanksi (tosViolation: true)."
           else
             echo "Status $USERNAME: Flag tosViolation sudah HILANG!"
             
-            # Kirim notifikasi ke Discord Webhook
-            curl -H "Content-Type: application/json" \
+            # Menyusun payload JSON dengan jq agar aman dari error tanda kutip
+            PAYLOAD=$(jq -n --arg user "$USERNAME" '{content: "🎉 **Kabar Baik!** Flag `tosViolation` pada akun Lichess **\($user)** sudah hilang! Cek profil: https://lichess.org"}')
+            
+            curl -s -H "Content-Type: application/json" \
                  -X POST \
-                 -d "{\"content\": \"🎉 **Kabar Baik!** Flag \`tosViolation\` pada akun Lichess **$USERNAME** sudah hilang! Cek profil: https://lichess.org/@/flethio"}" \
+                 -d "$PAYLOAD" \
                  "$DISCORD_WEBHOOK"
           fi
