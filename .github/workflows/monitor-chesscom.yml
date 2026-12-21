@@ -25,7 +25,7 @@ jobs:
           USER_AGENT="GitHubActions-ChessMonitor/1.0 (username: $USERNAME)"
 
           # 1. Ambil data Profil & Status Akun
-          PROFILE_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://chess.com/pub/player/flethio")
+          PROFILE_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://api.chess.com/pub/player/flethio")
           PROFILE_CODE=$(echo "$PROFILE_RES" | tail -n1)
           PROFILE_BODY=$(echo "$PROFILE_RES" | sed '$d')
 
@@ -35,7 +35,7 @@ jobs:
           fi
 
           # 2. Ambil data Statistik Rating
-          STATS_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://chess.com/pub/player/flethio/stats")
+          STATS_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://api.chess.com/pub/player/flethio/stats")
           STATS_CODE=$(echo "$STATS_RES" | tail -n1)
           STATS_BODY=$(echo "$STATS_RES" | sed '$d')
 
