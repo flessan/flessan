@@ -1,0 +1,115 @@
+name: Monitor Statistik Chess.com
+
+on:
+  schedule:
+    # Berjalan otomatis setiap 12 jam sekali (sesuai jadwal pembaruan cache PubAPI Chess.com)
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+    inputs:
+      kirim_sekarang:
+        description: '?'
+        type: boolean
+        default: true
+
+jobs:
+  check-chesscom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil Statistik Chess.com & Kirim Embed Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          USERNAME: flethio
+          FORCE_SEND: ${{ github.event.inputs.kirim_sekarang || 'false' }}
+        run: |
+          # Chess.com mewajibkan header User-Agent yang deskriptif
+          USER_AGENT="GitHubActions-ChessMonitor/1.0 (username: $USERNAME)"
+
+          # 1. Ambil data Profil & Status Akun
+          PROFILE_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://chess.com/pub/player/flethio")
+          PROFILE_CODE=$(echo "$PROFILE_RES" | tail -n1)
+          PROFILE_BODY=$(echo "$PROFILE_RES" | sed '$d')
+
+          if [ "$PROFILE_CODE" -ne 200 ]; then
+            echo "Gagal mengambil profil Chess.com (HTTP $PROFILE_CODE)."
+            exit 0
+          fi
+
+          # 2. Ambil data Statistik Rating
+          STATS_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://chess.com/pub/player/flethio/stats")
+          STATS_CODE=$(echo "$STATS_RES" | tail -n1)
+          STATS_BODY=$(echo "$STATS_RES" | sed '$d')
+
+          if [ "$STATS_CODE" -ne 200 ]; then
+            echo "Gagal mengambil statistik Chess.com (HTTP $STATS_CODE)."
+            exit 0
+          fi
+
+          # Ekstrak informasi profil
+          STATUS=$(echo "$PROFILE_BODY" | jq -r '.status // "unknown"')
+          NAME=$(echo "$PROFILE_BODY" | jq -r '.name // .username')
+          PROFILE_URL=$(echo "$PROFILE_BODY" | jq -r '.url')
+          AVATAR=$(echo "$PROFILE_BODY" | jq -r '.avatar // ""')
+          FOLLOWERS=$(echo "$PROFILE_BODY" | jq -r '.followers // 0')
+
+          # Ekstrak statistik rating terkini & rekor per mode
+          BLITZ_R=$(echo "$STATS_BODY" | jq -r '.chess_blitz.last.rating // "Unrated"')
+          BLITZ_BEST=$(echo "$STATS_BODY" | jq -r '.chess_blitz.best.rating // "-"')
+          BLITZ_W=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.win // 0')
+          BLITZ_L=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.loss // 0')
+          BLITZ_D=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.draw // 0')
+
+          BULLET_R=$(echo "$STATS_BODY" | jq -r '.chess_bullet.last.rating // "Unrated"')
+          BULLET_BEST=$(echo "$STATS_BODY" | jq -r '.chess_bullet.best.rating // "-"')
+          BULLET_W=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.win // 0')
+          BULLET_L=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.loss // 0')
+          BULLET_D=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.draw // 0')
+
+          RAPID_R=$(echo "$STATS_BODY" | jq -r '.chess_rapid.last.rating // "Unrated"')
+          RAPID_BEST=$(echo "$STATS_BODY" | jq -r '.chess_rapid.best.rating // "-"')
+          RAPID_W=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.win // 0')
+          RAPID_L=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.loss // 0')
+          RAPID_D=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.draw // 0')
+
+          TACTICS_R=$(echo "$STATS_BODY" | jq -r '.tactics.highest.rating // "-"')
+
+          # Tentukan warna kartu berdasarkan status akun
+          if [[ "$STATUS" == closed* ]]; then
+            STATUS_TEXT="🚨 Ditutup ($STATUS)"
+            EMBED_COLOR=15548997
+          else
+            STATUS_TEXT="✅ Aktif ($STATUS)"
+            EMBED_COLOR=8497222
+          fi
+
+          # Susun payload JSON dengan jq
+          PAYLOAD=$(jq -n \
+            --arg content "♟️ **Update Statistik Chess.com**" \
+            --arg title "Profil Chess.com: $USERNAME ($NAME)" \
+            --arg url "$PROFILE_URL" \
+            --arg desc "👥 **Pengikut:** $FOLLOWERS | 🛡️ **Status:** $STATUS_TEXT" \
+            --arg thumb "$AVATAR" \
+            --argjson color "$EMBED_COLOR" \
+            --arg blitz "**$BLITZ_R** (Best: $BLITZ_BEST)\n✅ $BLITZ_W | ❌ $BLITZ_L | 🤝 $BLITZ_D" \
+            --arg bullet "**$BULLET_R** (Best: $BULLET_BEST)\n✅ $BULLET_W | ❌ $BULLET_L | 🤝 $BULLET_D" \
+            --arg rapid "**$RAPID_R** (Best: $RAPID_BEST)\n✅ $RAPID_W | ❌ $RAPID_L | 🤝 $RAPID_D" \
+            --arg tactics "**$TACTICS_R** (Tertinggi)" \
+            '{
+              content: $content,
+              embeds: [{
+                title: $title,
+                url: $url,
+                description: $desc,
+                color: $color,
+                thumbnail: (if $thumb != "" then { url: $thumb } else null end),
+                fields: [
+                  { name: "⚡ Blitz", value: $blitz, inline: true },
+                  { name: "🔫 Bullet", value: $bullet, inline: true },
+                  { name: "⏱️ Rapid", value: $rapid, inline: true },
+                  { name: "🧩 Puzzle / Tactics", value: $tactics, inline: false }
+                ],
+                footer: { text: "Chess.com PubAPI Monitor, Subscribe Flethio!" }
+              }]
+            }')
+
+          curl -s -f -H "Content-Type: application/json" -X POST -d "$PAYLOAD" "$DISCORD_WEBHOOK"
+          echo "Kartu statistik Chess.com berhasil dikirim ke Discord!"
