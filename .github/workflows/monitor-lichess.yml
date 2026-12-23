@@ -2,7 +2,6 @@ name: Statistik Lichess
 
 on:
   schedule:
-    # Berjalan otomatis setiap jam
     - cron: '0 * * * *'
   workflow_dispatch:
 
@@ -10,80 +9,103 @@ jobs:
   send-stats:
     runs-on: ubuntu-latest
     steps:
-      - name: Ambil Statistik Lichess & Kirim ke Discord
+      - name: Ambil statistik dan kirim ke Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
           USERNAME: thiosaputra
         run: |
-          RESPONSE=$(curl -s -w "\n%{http_code}" \
+          set -euo pipefail
+
+          BODY=$(curl -fsS \
             -H "User-Agent: GitHubActions-LichessStats/1.0" \
             "https://lichess.org/api/user/$USERNAME")
 
-          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
-          BODY=$(echo "$RESPONSE" | sed '$d')
+          REAL_NAME=$(jq -r '.profile.realName // .username' <<< "$BODY")
+          LOCATION=$(jq -r '.profile.location // "Tidak dicantumkan"' <<< "$BODY")
+          BIO=$(jq -r '.profile.bio // "Tidak ada bio"' <<< "$BODY")
+          PROFILE_URL=$(jq -r '.url // empty' <<< "$BODY")
 
-          if [ "$HTTP_CODE" -ne 200 ]; then
-            echo "Gagal mengambil data API (HTTP $HTTP_CODE)."
-            exit 1
-          fi
+          BLITZ_R=$(jq -r '.perfs.blitz.rating // 0' <<< "$BODY")
+          BLITZ_G=$(jq -r '.perfs.blitz.games // 0' <<< "$BODY")
+          BULLET_R=$(jq -r '.perfs.bullet.rating // 0' <<< "$BODY")
+          BULLET_G=$(jq -r '.perfs.bullet.games // 0' <<< "$BODY")
+          RAPID_R=$(jq -r '.perfs.rapid.rating // 0' <<< "$BODY")
+          RAPID_G=$(jq -r '.perfs.rapid.games // 0' <<< "$BODY")
+          CLASSICAL_R=$(jq -r '.perfs.classical.rating // 0' <<< "$BODY")
+          CLASSICAL_G=$(jq -r '.perfs.classical.games // 0' <<< "$BODY")
+          PUZZLE_R=$(jq -r '.perfs.puzzle.rating // 0' <<< "$BODY")
 
-          REAL_NAME=$(echo "$BODY" | jq -r '.profile.realName // .username')
-          LOCATION=$(echo "$BODY" | jq -r '.profile.location // "-"')
-          BIO=$(echo "$BODY" | jq -r '.profile.bio // "-"')
-          PROFILE_URL=$(echo "$BODY" | jq -r '.url // "https://lichess.org/@/'"$USERNAME"'"')
+          ALL_GAMES=$(jq -r '.count.all // 0' <<< "$BODY")
+          WINS=$(jq -r '.count.win // 0' <<< "$BODY")
+          LOSSES=$(jq -r '.count.loss // 0' <<< "$BODY")
+          DRAWS=$(jq -r '.count.draw // 0' <<< "$BODY")
 
-          # Rating dan jumlah permainan per mode
-          BLITZ_R=$(echo "$BODY" | jq -r '.perfs.blitz.rating // 0')
-          BLITZ_G=$(echo "$BODY" | jq -r '.perfs.blitz.games // 0')
-          BULLET_R=$(echo "$BODY" | jq -r '.perfs.bullet.rating // 0')
-          BULLET_G=$(echo "$BODY" | jq -r '.perfs.bullet.games // 0')
-          RAPID_R=$(echo "$BODY" | jq -r '.perfs.rapid.rating // 0')
-          RAPID_G=$(echo "$BODY" | jq -r '.perfs.rapid.games // 0')
-          CLASSICAL_R=$(echo "$BODY" | jq -r '.perfs.classical.rating // 0')
-          CLASSICAL_G=$(echo "$BODY" | jq -r '.perfs.classical.games // 0')
-          PUZZLE_R=$(echo "$BODY" | jq -r '.perfs.puzzle.rating // 0')
-          PUZZLE_G=$(echo "$BODY" | jq -r '.perfs.puzzle.games // 0')
-
-          # Statistik permainan dan waktu bermain
-          ALL_GAMES=$(echo "$BODY" | jq -r '.count.all // 0')
-          WINS=$(echo "$BODY" | jq -r '.count.win // 0')
-          LOSSES=$(echo "$BODY" | jq -r '.count.loss // 0')
-          DRAWS=$(echo "$BODY" | jq -r '.count.draw // 0')
-          TOTAL_SEC=$(echo "$BODY" | jq -r '.playTime.total // 0')
+          TOTAL_SEC=$(jq -r '.playTime.total // 0' <<< "$BODY")
           HOURS=$((TOTAL_SEC / 3600))
           MINS=$(((TOTAL_SEC % 3600) / 60))
 
           PAYLOAD=$(jq -n \
-            --arg title "♟️ Statistik Lichess: $USERNAME ($REAL_NAME)" \
-            --arg url "$PROFILE_URL" \
-            --arg desc "📍 **Lokasi:** $LOCATION\n📝 **Bio:** $BIO" \
-            --arg blitz "$BLITZ_R — $BLITZ_G game" \
-            --arg bullet "$BULLET_R — $BULLET_G game" \
-            --arg rapid "$RAPID_R — $RAPID_G game" \
-            --arg classical "$CLASSICAL_R — $CLASSICAL_G game" \
-            --arg puzzle "$PUZZLE_R — $PUZZLE_G soal" \
-            --arg record "Total: **$ALL_GAMES**\n✅ Menang: **$WINS**  |  ❌ Kalah: **$LOSSES**  |  🤝 Seri: **$DRAWS**" \
-            --arg playtime "${HOURS} jam ${MINS} menit" \
+            --arg username "$USERNAME" \
+            --arg real_name "$REAL_NAME" \
+            --arg location "$LOCATION" \
+            --arg bio "$BIO" \
+            --arg profile_url "$PROFILE_URL" \
+            --arg blitz_rating "$BLITZ_R" \
+            --arg blitz_games "$BLITZ_G" \
+            --arg bullet_rating "$BULLET_R" \
+            --arg bullet_games "$BULLET_G" \
+            --arg rapid_rating "$RAPID_R" \
+            --arg rapid_games "$RAPID_G" \
+            --arg classical_rating "$CLASSICAL_R" \
+            --arg classical_games "$CLASSICAL_G" \
+            --arg puzzle_rating "$PUZZLE_R" \
+            --arg all_games "$ALL_GAMES" \
+            --arg wins "$WINS" \
+            --arg losses "$LOSSES" \
+            --arg draws "$DRAWS" \
+            --arg hours "$HOURS" \
+            --arg minutes "$MINS" \
             '{
               embeds: [{
-                title: $title,
-                url: $url,
-                description: $desc,
-                color: 5763719,
+                title: ("♟️ Statistik Lichess — " + $username),
+                url: $profile_url,
+                description: (
+                  "**" + $real_name + "**\n" +
+                  "📍 " + $location + "\n" +
+                  "📝 " + $bio
+                ),
+                color: 5793266,
                 fields: [
-                  {name: "⚡ Blitz", value: $blitz, inline: true},
-                  {name: "🔫 Bullet", value: $bullet, inline: true},
-                  {name: "⏱️ Rapid", value: $rapid, inline: true},
-                  {name: "♟️ Classical", value: $classical, inline: true},
-                  {name: "🧩 Puzzle", value: $puzzle, inline: true},
-                  {name: "⏳ Waktu Bermain", value: $playtime, inline: true},
-                  {name: "🏆 Rekor Pertandingan", value: $record, inline: false}
+                  {
+                    name: "⏱️ Rating per mode",
+                    value:
+                      "⚡ **Blitz:** " + $blitz_rating + " · " + $blitz_games + " game\n" +
+                      "🔫 **Bullet:** " + $bullet_rating + " · " + $bullet_games + " game\n" +
+                      "🚀 **Rapid:** " + $rapid_rating + " · " + $rapid_games + " game\n" +
+                      "♟️ **Classical:** " + $classical_rating + " · " + $classical_games + " game\n" +
+                      "🧩 **Puzzle:** " + $puzzle_rating,
+                    inline: false
+                  },
+                  {
+                    name: "🏆 Rekor permainan",
+                    value:
+                      "**" + $all_games + "** total\n" +
+                      "✅ Menang: **" + $wins + "**  ·  " +
+                      "🤝 Seri: **" + $draws + "**  ·  " +
+                      "❌ Kalah: **" + $losses + "**",
+                    inline: false
+                  },
+                  {
+                    name: "⌛ Waktu bermain",
+                    value: $hours + " jam " + $minutes + " menit",
+                    inline: true
+                  }
                 ],
-                footer: {text: "Lichess API Stats"}
+                footer: {text: "Data dari Lichess"}
               }]
             }')
 
-          curl -s -f \
+          curl -fsS \
             -H "Content-Type: application/json" \
             -X POST \
             -d "$PAYLOAD" \
