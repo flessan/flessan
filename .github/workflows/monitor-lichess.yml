@@ -1,53 +1,50 @@
-name: Monitor Status & Statistik Lichess
+name: Statistik Lichess
 
 on:
   schedule:
-    # Mengecek otomatis setiap 1 jam
+    # Berjalan otomatis setiap jam
     - cron: '0 * * * *'
   workflow_dispatch:
-    inputs:
-      kirim_sekarang:
-        description: '?'
-        type: boolean
-        default: true
 
 jobs:
-  check-status:
+  send-stats:
     runs-on: ubuntu-latest
     steps:
-      - name: Ambil Statistik Lichess & Kirim Embed Discord
+      - name: Ambil Statistik Lichess & Kirim ke Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          USERNAME: flethio
-          FORCE_SEND: ${{ github.event.inputs.kirim_sekarang || 'false' }}
+          USERNAME: thiosaputra
         run: |
-          RESPONSE=$(curl -s -w "\n%{http_code}" -H "User-Agent: GitHubActions-LichessMonitor/1.0" "https://lichess.org/api/user/thiosaputra")
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -H "User-Agent: GitHubActions-LichessStats/1.0" \
+            "https://lichess.org/api/user/$USERNAME")
+
           HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
           BODY=$(echo "$RESPONSE" | sed '$d')
 
           if [ "$HTTP_CODE" -ne 200 ]; then
             echo "Gagal mengambil data API (HTTP $HTTP_CODE)."
-            exit 0
+            exit 1
           fi
 
-          # Ekstrak seluruh statistik menggunakan jq
-          IS_VIOLATION=$(echo "$BODY" | jq -r '.tosViolation // false')
           REAL_NAME=$(echo "$BODY" | jq -r '.profile.realName // .username')
           LOCATION=$(echo "$BODY" | jq -r '.profile.location // "-"')
           BIO=$(echo "$BODY" | jq -r '.profile.bio // "-"')
-          PROFILE_URL=$(echo "$BODY" | jq -r '.url')
+          PROFILE_URL=$(echo "$BODY" | jq -r '.url // "https://lichess.org/@/'"$USERNAME"'"')
 
-          # Statistik Rating
-          BLITZ_R=$(echo "$BODY" | jq -r '.perfs.blitz.rating // 1500')
+          # Rating dan jumlah permainan per mode
+          BLITZ_R=$(echo "$BODY" | jq -r '.perfs.blitz.rating // 0')
           BLITZ_G=$(echo "$BODY" | jq -r '.perfs.blitz.games // 0')
-          BULLET_R=$(echo "$BODY" | jq -r '.perfs.bullet.rating // 1500')
+          BULLET_R=$(echo "$BODY" | jq -r '.perfs.bullet.rating // 0')
           BULLET_G=$(echo "$BODY" | jq -r '.perfs.bullet.games // 0')
-          RAPID_R=$(echo "$BODY" | jq -r '.perfs.rapid.rating // 1500')
+          RAPID_R=$(echo "$BODY" | jq -r '.perfs.rapid.rating // 0')
           RAPID_G=$(echo "$BODY" | jq -r '.perfs.rapid.games // 0')
-          PUZZLE_R=$(echo "$BODY" | jq -r '.perfs.puzzle.rating // 1500')
+          CLASSICAL_R=$(echo "$BODY" | jq -r '.perfs.classical.rating // 0')
+          CLASSICAL_G=$(echo "$BODY" | jq -r '.perfs.classical.games // 0')
+          PUZZLE_R=$(echo "$BODY" | jq -r '.perfs.puzzle.rating // 0')
           PUZZLE_G=$(echo "$BODY" | jq -r '.perfs.puzzle.games // 0')
 
-          # Statistik Permainan & Waktu
+          # Statistik permainan dan waktu bermain
           ALL_GAMES=$(echo "$BODY" | jq -r '.count.all // 0')
           WINS=$(echo "$BODY" | jq -r '.count.win // 0')
           LOSSES=$(echo "$BODY" | jq -r '.count.loss // 0')
@@ -56,54 +53,40 @@ jobs:
           HOURS=$((TOTAL_SEC / 3600))
           MINS=$(((TOTAL_SEC % 3600) / 60))
 
-          # Tentukan warna kartu & teks status (Merah jika masih sanksi, Hijau jika bebas)
-          if [ "$IS_VIOLATION" = "true" ]; then
-            STATUS_TEXT="Saking hebadnya, Sampe terkena pembatasan lho yh (TOS Violation)"
-            EMBED_COLOR=15548997
-            HEADER_MSG="Laporan Statistik Akun Lichess"
-          else
-            STATUS_TEXT="✅ Bersih / Bebas Sanksi"
-            EMBED_COLOR=5763719
-            HEADER_MSG="🎉 **KABAR BAIK!** Flag \`tosViolation\` pada akun **$USERNAME** sudah hilang!"
-          fi
+          PAYLOAD=$(jq -n \
+            --arg title "♟️ Statistik Lichess: $USERNAME ($REAL_NAME)" \
+            --arg url "$PROFILE_URL" \
+            --arg desc "📍 **Lokasi:** $LOCATION\n📝 **Bio:** $BIO" \
+            --arg blitz "$BLITZ_R — $BLITZ_G game" \
+            --arg bullet "$BULLET_R — $BULLET_G game" \
+            --arg rapid "$RAPID_R — $RAPID_G game" \
+            --arg classical "$CLASSICAL_R — $CLASSICAL_G game" \
+            --arg puzzle "$PUZZLE_R — $PUZZLE_G soal" \
+            --arg record "Total: **$ALL_GAMES**\n✅ Menang: **$WINS**  |  ❌ Kalah: **$LOSSES**  |  🤝 Seri: **$DRAWS**" \
+            --arg playtime "${HOURS} jam ${MINS} menit" \
+            '{
+              embeds: [{
+                title: $title,
+                url: $url,
+                description: $desc,
+                color: 5763719,
+                fields: [
+                  {name: "⚡ Blitz", value: $blitz, inline: true},
+                  {name: "🔫 Bullet", value: $bullet, inline: true},
+                  {name: "⏱️ Rapid", value: $rapid, inline: true},
+                  {name: "♟️ Classical", value: $classical, inline: true},
+                  {name: "🧩 Puzzle", value: $puzzle, inline: true},
+                  {name: "⏳ Waktu Bermain", value: $playtime, inline: true},
+                  {name: "🏆 Rekor Pertandingan", value: $record, inline: false}
+                ],
+                footer: {text: "Lichess API Stats"}
+              }]
+            }')
 
-          # Hanya kirim jika flag sudah hilang ATAU tombol manual "kirim_sekarang" dicentang
-          if [ "$IS_VIOLATION" = "false" ] || [ "$FORCE_SEND" = "true" ]; then
-            PAYLOAD=$(jq -n \
-              --arg content "$HEADER_MSG" \
-              --arg title "♟️ Profil Lichess: $USERNAME ($REAL_NAME)" \
-              --arg url "$PROFILE_URL" \
-              --arg desc "📍 **Lokasi:** $LOCATION | 📝 **Bio:** *$BIO*" \
-              --argjson color "$EMBED_COLOR" \
-              --arg status "$STATUS_TEXT" \
-              --arg blitz "$BLITZ_R ($BLITZ_G game)" \
-              --arg bullet "$BULLET_R ($BULLET_G game)" \
-              --arg rapid "$RAPID_R ($RAPID_G game)" \
-              --arg puzzle "$PUZZLE_R ($PUZZLE_G soal)" \
-              --arg record "Total: **$ALL_GAMES** (✅ $WINS W | ❌ $LOSSES L | 🤝 $DRAWS D)" \
-              --arg playtime "${HOURS} jam ${MINS} menit" \
-              '{
-                content: $content,
-                embeds: [{
-                  title: $title,
-                  url: $url,
-                  description: $desc,
-                  color: $color,
-                  fields: [
-                    { name: "🛡️ Status Akun", value: $status, inline: false },
-                    { name: "⚡ Blitz", value: $blitz, inline: true },
-                    { name: "🔫 Bullet", value: $bullet, inline: true },
-                    { name: "⏱️ Rapid", value: $rapid, inline: true },
-                    { name: "🧩 Puzzle", value: $puzzle, inline: true },
-                    { name: "⏳ Waktu Bermain", value: $playtime, inline: true },
-                    { name: "🏆 Rekor Pertandingan", value: $record, inline: false }
-                  ],
-                  footer: { text: "Lichess API Auto-Monitor" }
-                }]
-              }')
+          curl -s -f \
+            -H "Content-Type: application/json" \
+            -X POST \
+            -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK"
 
-            curl -s -f -H "Content-Type: application/json" -X POST -d "$PAYLOAD" "$DISCORD_WEBHOOK"
-            echo "Kartu statistik berhasil dikirim ke Discord!"
-          else
-            echo "Status $USERNAME masih terkena sanksi. Notifikasi otomatis dilewati agar tidak spam."
-          fi
+          echo "Statistik berhasil dikirim ke Discord."
