@@ -21,7 +21,7 @@ jobs:
           USERNAME: flethio
           FORCE_SEND: ${{ github.event.inputs.kirim_sekarang || 'false' }}
         run: |
-          RESPONSE=$(curl -s -w "\n%{http_code}" -H "User-Agent: GitHubActions-LichessMonitor/1.0" "https://lichess.org/api/user/flethio")
+          RESPONSE=$(curl -s -w "\n%{http_code}" -H "User-Agent: GitHubActions-LichessMonitor/1.0" "https://lichess.org/api/user/thiosaputra")
           HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
           BODY=$(echo "$RESPONSE" | sed '$d')
 
