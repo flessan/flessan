@@ -4,11 +4,11 @@
 
 </div>
 
-![Metrics](https://github.com/flessan/flessan/blob/main/github-metrics.svg) - 
+![Metrics](https://github.com/flessan/flessan/blob/main/github-metrics.svg)
 
 <div align="right">
   
-  [Lowlighter/Metrics](https://github.com/Lowlighter/Metrics)
+  Stats by [Lowlighter/Metrics](https://github.com/Lowlighter/Metrics)
   
 </div>
 
@@ -18,6 +18,10 @@ Web Developer & Automation Enthusiast. I build and deploy fast, scalable web app
 
 Some of my public work:
 [MY bLOg](https://thio.cc.cd/blog)
+
+<a href="https://github.com/rustyardorg/rustyard/pulls?q=is%3Apr+is%3Amerged+author%3Aflessan">
+  <img width="124" src="https://rustyard.store/crew/deckhand.svg" alt="Rustyard Crew Deckhand">
+</a>
 
 ### Links
 
