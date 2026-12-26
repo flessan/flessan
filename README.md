@@ -1,9 +1,16 @@
 <div align="center">
 
-  ![flessan](https://count.getloli.com/@:flessan?theme=booru-touhoulat)
+<img src="https://nipmqyafdbkwiajnybkx.supabase.co/storage/v1/object/public/avatars/f24dbccd-f47f-46d3-9164-e308ab1a4a95.webp">
 
 </div>
 
+![Metrics](https://github.com/flessan/flessan/blob/main/github-metrics.svg) - 
+
+<div align="right">
+  
+  [Lowlighter/Metrics](https://github.com/Lowlighter/Metrics)
+  
+</div>
 
 ### whoami
 
@@ -25,7 +32,7 @@ Some of my public work:
 </p>
 
 <div align="center">
-  
-![Metrics](https://github.com/flessan/flessan/blob/main/github-metrics.svg) - [Lowlighter/Metrics](https://github.com/Lowlighter/Metrics)
+
+![flessan](https://count.getloli.com/@:flessan?theme=booru-touhoulat)
 
 </div>
