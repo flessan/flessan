@@ -2,12 +2,11 @@ name: Monitor Statistik Chess.com
 
 on:
   schedule:
-    # Berjalan otomatis setiap 12 jam sekali (sesuai jadwal pembaruan cache PubAPI Chess.com)
     - cron: '0 */12 * * *'
   workflow_dispatch:
     inputs:
       kirim_sekarang:
-        description: '?'
+        description: 'Kirim statistik ke Discord sekarang? (uncheck = dry run)'
         type: boolean
         default: true
 
@@ -16,100 +15,126 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil Statistik Chess.com & Kirim Embed Discord
+        shell: bash
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          USERNAME: flethio
-          FORCE_SEND: ${{ github.event.inputs.kirim_sekarang || 'false' }}
+          CHESSCOM_USERNAME: flethios
+          FORCE_SEND: ${{ github.event.inputs.kirim_sekarang || 'true' }}
         run: |
-          # Chess.com mewajibkan header User-Agent yang deskriptif
-          USER_AGENT="GitHubActions-ChessMonitor/1.0 (username: $USERNAME)"
+          set -euo pipefail
 
-          # 1. Ambil data Profil & Status Akun
-          PROFILE_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://api.chess.com/pub/player/flethio")
-          PROFILE_CODE=$(echo "$PROFILE_RES" | tail -n1)
-          PROFILE_BODY=$(echo "$PROFILE_RES" | sed '$d')
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            echo "::error::Secret DISCORD_WEBHOOK_URL belum di-set"
+            exit 1
+          fi
 
-          if [ "$PROFILE_CODE" -ne 200 ]; then
-            echo "Gagal mengambil profil Chess.com (HTTP $PROFILE_CODE)."
+          if [ "$FORCE_SEND" != "true" ]; then
+            echo "ℹ️ FORCE_SEND=false → dry run, tidak mengirim ke Discord."
             exit 0
           fi
 
-          # 2. Ambil data Statistik Rating
-          STATS_RES=$(curl -s -w "\n%{http_code}" -H "User-Agent: $USER_AGENT" "https://api.chess.com/pub/player/flethio/stats")
-          STATS_CODE=$(echo "$STATS_RES" | tail -n1)
-          STATS_BODY=$(echo "$STATS_RES" | sed '$d')
+          USER_AGENT="GitHubActions-ChessMonitor/1.0 (username: ${CHESSCOM_USERNAME})"
+          BASE="https://api.chess.com/pub/player/${CHESSCOM_USERNAME}"
 
-          if [ "$STATS_CODE" -ne 200 ]; then
-            echo "Gagal mengambil statistik Chess.com (HTTP $STATS_CODE)."
+          # 1. Profil
+          if ! PROFILE_BODY=$(curl -fsS --max-time 30 --retry 3 --retry-delay 3 \
+            -H "User-Agent: ${USER_AGENT}" "${BASE}"); then
+            echo "::error::Gagal mengambil profil Chess.com untuk ${CHESSCOM_USERNAME}"
             exit 0
           fi
 
-          # Ekstrak informasi profil
-          STATUS=$(echo "$PROFILE_BODY" | jq -r '.status // "unknown"')
-          NAME=$(echo "$PROFILE_BODY" | jq -r '.name // .username')
-          PROFILE_URL=$(echo "$PROFILE_BODY" | jq -r '.url')
-          AVATAR=$(echo "$PROFILE_BODY" | jq -r '.avatar // ""')
-          FOLLOWERS=$(echo "$PROFILE_BODY" | jq -r '.followers // 0')
+          # 2. Statistik
+          if ! STATS_BODY=$(curl -fsS --max-time 30 --retry 3 --retry-delay 3 \
+            -H "User-Agent: ${USER_AGENT}" "${BASE}/stats"); then
+            echo "::error::Gagal mengambil statistik Chess.com untuk ${CHESSCOM_USERNAME}"
+            exit 0
+          fi
 
-          # Ekstrak statistik rating terkini & rekor per mode
-          BLITZ_R=$(echo "$STATS_BODY" | jq -r '.chess_blitz.last.rating // "Unrated"')
-          BLITZ_BEST=$(echo "$STATS_BODY" | jq -r '.chess_blitz.best.rating // "-"')
-          BLITZ_W=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.win // 0')
-          BLITZ_L=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.loss // 0')
-          BLITZ_D=$(echo "$STATS_BODY" | jq -r '.chess_blitz.record.draw // 0')
+          # Parse profil
+          STATUS=$(jq -r '.status // "unknown"' <<< "$PROFILE_BODY")
+          NAME=$(jq -r 'if (.name // "") == "" then (.username // "unknown") else .name end' <<< "$PROFILE_BODY")
+          PROFILE_URL=$(jq -r '.url // ""' <<< "$PROFILE_BODY")
+          AVATAR=$(jq -r '.avatar // ""' <<< "$PROFILE_BODY")
+          FOLLOWERS=$(jq -r '.followers // 0' <<< "$PROFILE_BODY")
 
-          BULLET_R=$(echo "$STATS_BODY" | jq -r '.chess_bullet.last.rating // "Unrated"')
-          BULLET_BEST=$(echo "$STATS_BODY" | jq -r '.chess_bullet.best.rating // "-"')
-          BULLET_W=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.win // 0')
-          BULLET_L=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.loss // 0')
-          BULLET_D=$(echo "$STATS_BODY" | jq -r '.chess_bullet.record.draw // 0')
+          # Parse statistik
+          BLITZ_R=$(jq -r '.chess_blitz.last.rating // "Unrated"' <<< "$STATS_BODY")
+          BLITZ_BEST=$(jq -r '.chess_blitz.best.rating // "-"' <<< "$STATS_BODY")
+          BLITZ_W=$(jq -r '.chess_blitz.record.win // 0' <<< "$STATS_BODY")
+          BLITZ_L=$(jq -r '.chess_blitz.record.loss // 0' <<< "$STATS_BODY")
+          BLITZ_D=$(jq -r '.chess_blitz.record.draw // 0' <<< "$STATS_BODY")
 
-          RAPID_R=$(echo "$STATS_BODY" | jq -r '.chess_rapid.last.rating // "Unrated"')
-          RAPID_BEST=$(echo "$STATS_BODY" | jq -r '.chess_rapid.best.rating // "-"')
-          RAPID_W=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.win // 0')
-          RAPID_L=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.loss // 0')
-          RAPID_D=$(echo "$STATS_BODY" | jq -r '.chess_rapid.record.draw // 0')
+          BULLET_R=$(jq -r '.chess_bullet.last.rating // "Unrated"' <<< "$STATS_BODY")
+          BULLET_BEST=$(jq -r '.chess_bullet.best.rating // "-"' <<< "$STATS_BODY")
+          BULLET_W=$(jq -r '.chess_bullet.record.win // 0' <<< "$STATS_BODY")
+          BULLET_L=$(jq -r '.chess_bullet.record.loss // 0' <<< "$STATS_BODY")
+          BULLET_D=$(jq -r '.chess_bullet.record.draw // 0' <<< "$STATS_BODY")
 
-          TACTICS_R=$(echo "$STATS_BODY" | jq -r '.tactics.highest.rating // "-"')
+          RAPID_R=$(jq -r '.chess_rapid.last.rating // "Unrated"' <<< "$STATS_BODY")
+          RAPID_BEST=$(jq -r '.chess_rapid.best.rating // "-"' <<< "$STATS_BODY")
+          RAPID_W=$(jq -r '.chess_rapid.record.win // 0' <<< "$STATS_BODY")
+          RAPID_L=$(jq -r '.chess_rapid.record.loss // 0' <<< "$STATS_BODY")
+          RAPID_D=$(jq -r '.chess_rapid.record.draw // 0' <<< "$STATS_BODY")
 
-          # Tentukan warna kartu berdasarkan status akun
+          TACTICS_R=$(jq -r '.tactics.highest.rating // "-"' <<< "$STATS_BODY")
+
+          # Warna kartu & status text
           if [[ "$STATUS" == closed* ]]; then
-            STATUS_TEXT="🚨 Ditutup ($STATUS)"
+            STATUS_TEXT="🚨 Ditutup (${STATUS})"
             EMBED_COLOR=15548997
           else
-            STATUS_TEXT="✅ Aktif ($STATUS)"
+            STATUS_TEXT="✅ Aktif (${STATUS})"
             EMBED_COLOR=8497222
           fi
 
-          # Susun payload JSON dengan jq
+          # ⚠️ PENTING: gunakan printf / $'...' agar \n jadi baris baru asli
+          # (--arg di jq tidak meng-interpretasi escape sequence)
+          BLITZ_VAL=$(printf '**%s** (Best: %s)\n✅ %s | ❌ %s | 🤝 %s' \
+            "$BLITZ_R" "$BLITZ_BEST" "$BLITZ_W" "$BLITZ_L" "$BLITZ_D")
+          BULLET_VAL=$(printf '**%s** (Best: %s)\n✅ %s | ❌ %s | 🤝 %s' \
+            "$BULLET_R" "$BULLET_BEST" "$BULLET_W" "$BULLET_L" "$BULLET_D")
+          RAPID_VAL=$(printf '**%s** (Best: %s)\n✅ %s | ❌ %s | 🤝 %s' \
+            "$RAPID_R" "$RAPID_BEST" "$RAPID_W" "$RAPID_L" "$RAPID_D")
+
           PAYLOAD=$(jq -n \
             --arg content "♟️ **Update Statistik Chess.com**" \
-            --arg title "Profil Chess.com: $USERNAME ($NAME)" \
+            --arg title "Profil Chess.com: ${CHESSCOM_USERNAME} (${NAME})" \
             --arg url "$PROFILE_URL" \
-            --arg desc "👥 **Pengikut:** $FOLLOWERS | 🛡️ **Status:** $STATUS_TEXT" \
+            --arg desc "👥 **Pengikut:** ${FOLLOWERS} | 🛡️ **Status:** ${STATUS_TEXT}" \
             --arg thumb "$AVATAR" \
             --argjson color "$EMBED_COLOR" \
-            --arg blitz "**$BLITZ_R** (Best: $BLITZ_BEST)\n✅ $BLITZ_W | ❌ $BLITZ_L | 🤝 $BLITZ_D" \
-            --arg bullet "**$BULLET_R** (Best: $BULLET_BEST)\n✅ $BULLET_W | ❌ $BULLET_L | 🤝 $BULLET_D" \
-            --arg rapid "**$RAPID_R** (Best: $RAPID_BEST)\n✅ $RAPID_W | ❌ $RAPID_L | 🤝 $RAPID_D" \
-            --arg tactics "**$TACTICS_R** (Tertinggi)" \
-            '{
+            --arg blitz "$BLITZ_VAL" \
+            --arg bullet "$BULLET_VAL" \
+            --arg rapid "$RAPID_VAL" \
+            --arg tactics "**${TACTICS_R}** (Tertinggi)" \
+            '
+            {
               content: $content,
-              embeds: [{
-                title: $title,
-                url: $url,
-                description: $desc,
-                color: $color,
-                thumbnail: (if $thumb != "" then { url: $thumb } else null end),
-                fields: [
-                  { name: "⚡ Blitz", value: $blitz, inline: true },
-                  { name: "🔫 Bullet", value: $bullet, inline: true },
-                  { name: "⏱️ Rapid", value: $rapid, inline: true },
-                  { name: "🧩 Puzzle / Tactics", value: $tactics, inline: false }
-                ],
-                footer: { text: "Chess.com PubAPI Monitor, Subscribe Flethio!" }
-              }]
-            }')
+              embeds: [
+                {
+                  title: $title,
+                  description: $desc,
+                  color: $color,
+                  fields: [
+                    { name: "⚡ Blitz",  value: $blitz,  inline: true },
+                    { name: "🔫 Bullet", value: $bullet, inline: true },
+                    { name: "⏱️ Rapid",  value: $rapid,  inline: true },
+                    { name: "🧩 Puzzle / Tactics", value: $tactics, inline: false }
+                  ],
+                  footer: { text: "Chess.com PubAPI Monitor" }
+                }
+                + (if $url   != "" then { url: $url } else {} end)
+                + (if $thumb != "" then { thumbnail: { url: $thumb } } else {} end)
+              ]
+            }
+            ')
 
-          curl -s -f -H "Content-Type: application/json" -X POST -d "$PAYLOAD" "$DISCORD_WEBHOOK"
-          echo "Kartu statistik Chess.com berhasil dikirim ke Discord!"
+          if ! curl -fsS --max-time 30 --retry 3 --retry-delay 3 \
+            -H "Content-Type: application/json" \
+            -X POST -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK" > /dev/null; then
+            echo "::error::Gagal mengirim ke Discord"
+            exit 1
+          fi
+
+          echo "✅ Kartu statistik Chess.com berhasil dikirim ke Discord!"
