@@ -19,11 +19,16 @@ Web Developer & Automation Enthusiast. I build and deploy fast, scalable web app
 Some of my public work:
 [MY bLOg](https://thio.cc.cd/blog)
 
-<a href="https://github.com/rustyardorg/rustyard/pulls?q=is%3Apr+is%3Amerged+author%3Aflessan">
-  <img width="124" src="https://rustyard.store/crew/deckhand.svg" alt="Rustyard Crew Deckhand">
-</a>
+---
 
-### Links
+<a href="https://github.com/rustyardorg/rustyard/pulls?q=is%3Apr+is%3Amerged+author%3Aflessan">
+  <img width="224" src="https://rustyard.store/crew/deckhand.svg" alt="Rustyard Crew Deckhand">
+</a>
+  <a href="https://techforpalestine.org/learn-more">
+    <img src="https://raw.githubusercontent.com/Safouene1/support-palestine-banner/master/banner-support.svg" alt="Support Palestine" width="360" />
+  </a>
+
+### Contacts
 
 * [Email: tio@cc.cc](mailto:tio@cc.cc)
 * [flessan@duck.com](mailto:flessan@duck.com)
