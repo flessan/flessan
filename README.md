@@ -21,6 +21,12 @@ Some of my public work:
 
 ---
 
+<a href="https://thio.cc.cd/discord">
+<img src="https://statusbanner.com/banner/minimal-dark/776722084030054421.svg?hideTag=1&hideTimestamp=1&compact=1&showUsername=1" alt="Discord status">
+</a>
+
+---
+
 <a href="https://github.com/rustyardorg/rustyard/pulls?q=is%3Apr+is%3Amerged+author%3Aflessan">
   <img width="224" src="https://rustyard.store/crew/rigger.svg" alt="Rustyard Crew Rigger">
 </a>
